@@ -1,12 +1,6 @@
 name: Build Rootfs (Void Linux)
 
 on:
-  push:
-    branches: [master]
-    paths:
-      - '.github/workflows/void-builder.yml'
-      - 'scripts/build-void-rootfs.sh'
-      - 'scripts/void-public-key.py'
   workflow_dispatch:
     inputs:
       desktop:
@@ -34,7 +28,7 @@ on:
       package_repository:
         description: Package repository (owner/repo)
         type: string
-        default: PickaxeHit/linux-zhiyu-nix
+        default: PickaxeHit/linux-zhiyu-test
 
 permissions:
   contents: read
@@ -63,7 +57,7 @@ jobs:
           PASSWORD: ${{ secrets.ROOTFS_PASSWORD || inputs.password || 'changeme' }}
           LOGIN_SHELL: ${{ inputs.shell || 'zsh' }}
           HOST_NAME: ${{ inputs.hostname || 'void' }}
-          PACKAGE_REPOSITORY: ${{ inputs.package_repository || 'PickaxeHit/linux-zhiyu-nix' }}
+          PACKAGE_REPOSITORY: ${{ inputs.package_repository || 'PickaxeHit/linux-zhiyu-test' }}
         run: |
           set -euo pipefail
           echo "::add-mask::$PASSWORD"

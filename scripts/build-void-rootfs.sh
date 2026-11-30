@@ -64,8 +64,13 @@ ch xbps-install -Sy </dev/null
 upstream=$(ch xbps-query -R -p pkgver libcamera)
 replacement=$(ch xbps-query -R -p pkgver libcamera-zhiyu)
 series() { sed -nE 's/^[^-]+(-zhiyu)?-([0-9]+\.[0-9]+).*/\2/p' <<< "$1"; }
-test -n "$(series "$upstream")"
-test "$(series "$upstream")" = "$(series "$replacement")" || { echo "Camera ABI mismatch: $upstream / $replacement" >&2; exit 1; }
+upstream_abi=$(series "$upstream")
+replacement_abi=$(series "$replacement")
+printf 'Void libcamera: %s; Zhiyu replacement: %s\n' "$upstream" "$replacement"
+[[ -n "$upstream_abi" && "$upstream_abi" == "$replacement_abi" ]] || {
+    echo "Camera ABI mismatch: $upstream / $replacement; rebuild and publish the BSP for the current Void ABI" >&2
+    exit 1
+}
 board=(linux-zhiyu-modules linux-zhiyu-headers linux-zhiyu-firmware linux-zhiyu-images libcamera-zhiyu zhiyu-qrtr sensh hexagonrpc zhiyu-sensord qcom-va-driver qbootctl)
 ch xbps-install -y -R "$BSP" "${board[@]}" </dev/null
 # base-system already provides dash and bash; install zsh only when selected.
@@ -144,6 +149,11 @@ test -x "$T/sbin/init"
 test -x "$T/usr/bin/qbootctl"
 ch xbps-query -p pkgver "${board[0]}"
 for pkg in "${board[@]}"; do ch xbps-query -p pkgver "$pkg"; done
+installed_camera=$(ch xbps-query -p pkgver libcamera-zhiyu)
+[[ "$(series "$installed_camera")" == "$upstream_abi" ]] || {
+    echo "Installed camera ABI mismatch: $upstream / $installed_camera" >&2
+    exit 1
+}
 if [[ $(readlink "$T/etc/mtab") == /proc/mounts ]]; then ln -sfn /proc/self/mounts "$T/etc/mtab"; fi
 ch xbps-pkgdb -a
 # Check execution and path traversal with the real service/user credentials.
