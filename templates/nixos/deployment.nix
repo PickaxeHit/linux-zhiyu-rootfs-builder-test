@@ -12,6 +12,7 @@ let
     desktop
     username
     hostname
+    bsp_repository
     ;
   bsp = zhiyu.packages.aarch64-linux;
   camera = config.system.build.zhiyuCamera;
@@ -26,6 +27,7 @@ let
         desktop
         username
         hostname
+        bsp_repository
         ;
       systemPath = system.outPath;
       systemDerivation = builtins.unsafeDiscardStringContext system.drvPath;

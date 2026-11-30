@@ -24,6 +24,9 @@ def main():
     args = parser.parse_args()
     username = os.environ.get("ROOTFS_USERNAME") or "username"
     hostname = os.environ.get("ROOTFS_HOSTNAME") or "nixos"
+    bsp_repository = os.environ.get("BSP_REPOSITORY") or "PickaxeHit/linux-zhiyu"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", bsp_repository) or bsp_repository.split("/", 1)[1] in (".", ".."):
+        parser.error("invalid BSP repository (use owner/repo)")
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", username) or username == "root":
         parser.error("invalid initial username")
     if not re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", hostname):
@@ -42,6 +45,7 @@ def main():
     body = body.replace("@DESKTOP@\n", desktop + "\n" if desktop else "")
     (config / "configuration.nix").write_text(body)
     flake = (templates / "flake.nix.in").read_text().replace("@HOSTNAME@", json.dumps(hostname))
+    flake = flake.replace("@BSP_URL@", json.dumps(f"github:{bsp_repository}/main"))
     (config / "flake.nix").write_text(flake)
     for name in ("build.nix", "deployment.nix"):
         shutil.copyfile(templates / name, args.directory / name)
@@ -51,6 +55,7 @@ def main():
             "configuration": args.configuration,
             "username": username,
             "hostname": hostname,
+            "bsp_repository": bsp_repository,
         }) + "\n"
     )
 

@@ -260,8 +260,9 @@ def verify(deployment, destination, source):
     system = metadata["systemPath"]
     require((deployment / "system").readlink() == Path(system), "exported toplevel differs")
     lock = source / "config/flake.lock"
+    settings = json.loads((source / "settings.json").read_text())
     require((metadata["bspRevision"], metadata["nixpkgsRevision"]) ==
-            locked_revisions(json.loads(lock.read_text())), "runtime revision differs from flake.lock")
+            locked_revisions(json.loads(lock.read_text()), settings["bsp_repository"]), "runtime revision differs from flake.lock")
     images = deployment / "images"
     with TemporaryDirectory(prefix="zhiyu-deployment-") as tmp:
         scratch = Path(tmp)
@@ -284,7 +285,6 @@ def verify(deployment, destination, source):
         require(not any(line.split()[1:2] == ["/"] for line in fstab.splitlines()
                         if line.strip() and not line.lstrip().startswith("#")),
                 "stage 2 fstab would override the initramfs root")
-        settings = json.loads((source / "settings.json").read_text())
         require(all(metadata[key] == value for key, value in settings.items()),
                 "deployed configuration settings differ")
         shadow = root / "etc/shadow"

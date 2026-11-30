@@ -1,7 +1,7 @@
 {
   description = "NixOS configuration for Lenovo Zhiyu";
 
-  inputs.zhiyu.url = "github:PickaxeHit/linux-zhiyu/main";
+  inputs.zhiyu.url = @BSP_URL@;
   inputs.nixpkgs.follows = "zhiyu/nixpkgs";
 
   outputs =

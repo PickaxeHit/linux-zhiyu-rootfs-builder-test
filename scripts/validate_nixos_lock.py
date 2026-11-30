@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
 """Require a fixed, shared nixpkgs input for one generated deployment."""
 import json
+import os
 from pathlib import Path
 import re
 import sys
 
 
-def locked_revisions(lock):
+def locked_revisions(lock, expected_repository=None):
+    expected_repository = expected_repository or os.environ.get("BSP_REPOSITORY") or "PickaxeHit/linux-zhiyu"
     nodes = lock["nodes"]
     inputs = nodes[lock["root"]]["inputs"]
     if inputs.get("nixpkgs") != ["zhiyu", "nixpkgs"]:
@@ -17,7 +19,7 @@ def locked_revisions(lock):
     for name, entry in [("zhiyu", locked), ("nixpkgs", toolchain)]:
         if entry["type"] != "github" or not re.fullmatch(r"[0-9a-f]{40}", entry.get("rev", "")):
             raise ValueError(f"{name} must use a fixed full Git commit")
-    if (locked["owner"], locked["repo"]) != ("PickaxeHit", "linux-zhiyu"):
+    if f'{locked["owner"]}/{locked["repo"]}'.casefold() != expected_repository.casefold():
         raise ValueError("unexpected BSP repository")
     return locked["rev"], toolchain["rev"]
 

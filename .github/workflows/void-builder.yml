@@ -10,16 +10,16 @@ on:
   workflow_dispatch:
     inputs:
       desktop:
-        description: Desktop environment
+        description: Desktop
         type: choice
         options: [kde, gnome, none]
         default: kde
       username:
-        description: Initial username
+        description: Username
         type: string
         default: username
       password:
-        description: Initial password (overridden by ROOTFS_PASSWORD)
+        description: Password
         type: string
         default: changeme
       shell:
@@ -28,11 +28,11 @@ on:
         options: [zsh, bash]
         default: zsh
       hostname:
-        description: System hostname
+        description: Hostname
         type: string
         default: void
       package_repository:
-        description: GitHub repository providing the signed XBPS channel
+        description: Package repository (owner/repo)
         type: string
         default: PickaxeHit/linux-zhiyu-nix
 

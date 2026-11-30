@@ -4,31 +4,29 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: >-
-          Debian release.  mesa: forky 26.1.x, sid 26.2.x, trixie 25.x plus
-          26.1.x from backports (the workflow upgrades mesa for trixie).
+        description: Release
         type: choice
         options: [trixie, forky, sid]
         default: forky
       desktop:
-        description: Desktop environment
+        description: Desktop
         type: choice
         options: [kde, gnome, plasmamobile, none]
         default: kde
       username:
-        description: Initial username
+        description: Username
         type: string
         default: username
       password:
-        description: Initial password (overridden by repo secret ROOTFS_PASSWORD if set)
+        description: Password
         type: string
         default: changeme
       hostname:
-        description: System hostname
+        description: Hostname
         type: string
         default: debian
       package_repository:
-        description: GitHub repository providing Zhiyu packages (owner/repo)
+        description: Package repository (owner/repo)
         type: string
         default: PickaxeHit/linux-zhiyu-pkgs
 

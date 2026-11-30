@@ -3,27 +3,35 @@ on:
   workflow_dispatch:
     inputs:
       desktop:
-        description: Desktop environment (minimal has no desktop)
+        description: Desktop
         type: choice
         options: [minimal, kde, gnome, plasmamobile]
         default: minimal
       configuration:
-        description: NixOS build entry point
+        description: Build entry point
         type: choice
         options: [flake, configuration.nix]
         default: flake
       username:
-        description: Initial username
+        description: Username
         type: string
         default: username
       password:
-        description: Initial password (overridden by repo secret ROOTFS_PASSWORD if set)
+        description: Password
         type: string
         default: changeme
       hostname:
-        description: System hostname
+        description: Hostname
         type: string
         default: nixos
+      bsp_repository:
+        description: BSP repository (owner/repo)
+        type: string
+        default: PickaxeHit/linux-zhiyu
+      package_repository:
+        description: Cache repository (owner/repo)
+        type: string
+        default: PickaxeHit/linux-zhiyu-pkgs
 
 permissions:
   contents: read
@@ -38,14 +46,22 @@ jobs:
       CONFIGURATION: ${{ inputs.configuration || 'flake' }}
       ROOTFS_USERNAME: ${{ inputs.username }}
       ROOTFS_HOSTNAME: ${{ inputs.hostname }}
+      BSP_REPOSITORY: ${{ inputs.bsp_repository || 'PickaxeHit/linux-zhiyu' }}
+      PACKAGE_REPOSITORY: ${{ inputs.package_repository || 'PickaxeHit/linux-zhiyu-pkgs' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
+      - name: Validate repository inputs
+        run: |
+          for repository in "$BSP_REPOSITORY" "$PACKAGE_REPOSITORY"; do
+            [[ "$repository" =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$ ]] || exit 1
+            case "${repository#*/}" in .|..) exit 1;; esac
+          done
       - uses: cachix/install-nix-action@d698718aa798980d17dd749f03beae0b51183399
         with:
           extra_nix_config: |
-            extra-substituters = ${{ vars.ZHIYU_BSP_CACHE_PUBLIC_KEY != '' && 'https://github.com/PickaxeHit/linux-zhiyu-pkgs/releases/download/nix-cache-index/' || '' }}
+            extra-substituters = ${{ vars.ZHIYU_BSP_CACHE_PUBLIC_KEY != '' && format('https://github.com/{0}/releases/download/nix-cache-index/', env.PACKAGE_REPOSITORY) || '' }}
             extra-trusted-public-keys = ${{ vars.ZHIYU_BSP_CACHE_PUBLIC_KEY }}
       - name: Validate build scripts
         run: |

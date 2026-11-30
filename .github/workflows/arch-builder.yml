@@ -4,33 +4,33 @@ on:
   workflow_dispatch:
     inputs:
       desktop:
-        description: Desktop environment
+        description: Desktop
         type: choice
         options: [kde, gnome, plasmamobile, none]
         default: kde
       username:
-        description: Initial username
+        description: Username
         type: string
         default: username
       password:
-        description: Initial password (overridden by repo secret ROOTFS_PASSWORD if set)
+        description: Password
         type: string
         default: changeme
       shell:
-        description: Login shell of the initial user
+        description: Login shell
         type: choice
         options: [zsh, bash]
         default: zsh
       hostname:
-        description: System hostname
+        description: Hostname
         type: string
         default: arch
       bootstrap_date:
-        description: Arch Port bootstrap date (YYYY.MM.DD; empty selects newest)
+        description: Bootstrap date (YYYY.MM.DD)
         type: string
         default: ''
       package_repository:
-        description: GitHub repository providing Zhiyu packages (owner/repo)
+        description: Package repository (owner/repo)
         type: string
         default: PickaxeHit/linux-zhiyu-pkgs
 

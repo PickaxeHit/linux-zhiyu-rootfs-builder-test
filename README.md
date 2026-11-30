@@ -81,7 +81,7 @@ and preserve the matching rootfs and image set.
 ## BSP versions and cache
 
 The builder repository stores templates. At the start of each build, Nix resolves
-the current `main` commit of [linux-zhiyu](https://github.com/PickaxeHit/linux-zhiyu)
+the current `main` commit of the selected `bsp_repository` (default: [linux-zhiyu](https://github.com/PickaxeHit/linux-zhiyu))
 and follows the nixpkgs version pinned by that BSP. The generated lock stays
 fixed for that build and is installed at `/etc/nixos/flake.lock` alongside
 `flake.nix` and `configuration.nix`. The archive manifest records the exact
@@ -94,7 +94,7 @@ for subsequent rebuilds.
 
 CI keeps the official Nix cache enabled. In the builder repository, set the Actions
 variable `ZHIYU_BSP_CACHE_PUBLIC_KEY` to the BSP cache's public key to enable
-its signed [package Release cache](https://github.com/PickaxeHit/linux-zhiyu-pkgs/releases/tag/nix-cache-index). The deployment does not publish its NixOS
+its signed package Release cache from `package_repository` (default: [linux-zhiyu-pkgs](https://github.com/PickaxeHit/linux-zhiyu-pkgs/releases/tag/nix-cache-index)). For test BSP builds, select `PickaxeHit/linux-zhiyu-test` for both inputs, or set `BSP_REPOSITORY` when running the script locally. The deployment does not publish its NixOS
 store closure to the BSP cache.
 
 The BSP NixOS module uses `system.replaceDependencies` to substitute the
