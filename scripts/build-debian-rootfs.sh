@@ -48,7 +48,7 @@ ch apt-get update
 
 # ---- 2. base system ----
 ch apt-get install -y --no-install-recommends \
-  sudo curl git vim zsh openssh-server kmod less man-db tzdata \
+  sudo curl git vim bash openssh-server kmod less man-db tzdata \
   passwd pciutils usbutils iproute2 iputils-ping rfkill
 
 # ---- 3. application layer ----
@@ -134,6 +134,8 @@ sudo ln -sf /usr/share/zoneinfo/Asia/Shanghai "$T/etc/localtime"
 
 # Keep video/render for headless hardware access; logind grants input/audio access.
 ch useradd -m -G sudo,video,render -s /bin/bash "$USERNAME"
+[[ $(ch getent passwd "$USERNAME" | cut -d: -f7) == /bin/bash ]]
+ch test -x /bin/bash
 printf '%s:%s\n' "$USERNAME" "$PASSWORD" | ch chpasswd
 echo '%sudo ALL=(ALL:ALL) ALL' | sudo tee "$T/etc/sudoers.d/10-sudo" >/dev/null
 sudo chmod 440 "$T/etc/sudoers.d/10-sudo"

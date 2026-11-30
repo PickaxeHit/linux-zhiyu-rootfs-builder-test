@@ -16,11 +16,6 @@ on:
         description: Password
         type: string
         default: changeme
-      shell:
-        description: Login shell
-        type: choice
-        options: [zsh, bash]
-        default: zsh
       hostname:
         description: Hostname
         type: string
@@ -55,14 +50,13 @@ jobs:
           DESKTOP: ${{ inputs.desktop || 'none' }}
           USERNAME: ${{ inputs.username || 'username' }}
           PASSWORD: ${{ secrets.ROOTFS_PASSWORD || inputs.password || 'changeme' }}
-          LOGIN_SHELL: ${{ inputs.shell || 'zsh' }}
           HOST_NAME: ${{ inputs.hostname || 'void' }}
           PACKAGE_REPOSITORY: ${{ inputs.package_repository || 'PickaxeHit/linux-zhiyu-test' }}
         run: |
           set -euo pipefail
           echo "::add-mask::$PASSWORD"
           docker run --rm --privileged --platform linux/arm64 \
-            -e DESKTOP -e USERNAME -e PASSWORD -e LOGIN_SHELL -e HOST_NAME -e PACKAGE_REPOSITORY \
+            -e DESKTOP -e USERNAME -e PASSWORD -e HOST_NAME -e PACKAGE_REPOSITORY \
             -v "$PWD:/work" -v "$RUNNER_TEMP/void-keys:/bsp-keys:ro" -w /work \
             --entrypoint /bin/sh ghcr.io/void-linux/void-glibc-full:latest -ec '
               xbps-install -Suy xbps

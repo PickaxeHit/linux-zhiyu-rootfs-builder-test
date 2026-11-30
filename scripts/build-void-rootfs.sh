@@ -5,7 +5,6 @@ set -euo pipefail
 [[ "$HOST_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,62}$ ]] || exit 2
 [[ "$PACKAGE_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$ ]] || exit 2
 case "${PACKAGE_REPOSITORY#*/}" in .|..) exit 2;; esac
-case "$LOGIN_SHELL" in bash|zsh) ;; *) exit 2;; esac
 # chpasswd consumes one username:password record per line.
 if [[ -z "$PASSWORD" || "$PASSWORD" == *$'\n'* || "$PASSWORD" == *$'\r'* ]]; then
     echo 'Initial password must be nonempty and contain no line breaks' >&2
@@ -73,8 +72,8 @@ printf 'Void libcamera: %s; Zhiyu replacement: %s\n' "$upstream" "$replacement"
 }
 board=(linux-zhiyu-modules linux-zhiyu-headers linux-zhiyu-firmware linux-zhiyu-images libcamera-zhiyu zhiyu-qrtr sensh hexagonrpc zhiyu-sensord qcom-va-driver qbootctl)
 ch xbps-install -y -R "$BSP" "${board[@]}" </dev/null
-# base-system already provides dash and bash; install zsh only when selected.
-apps=("$LOGIN_SHELL" sudo vim NetworkManager bluez dbus elogind polkit rtkit chrony
+# Bash is the user login shell; dash remains the POSIX shell.
+apps=(bash sudo vim NetworkManager bluez dbus elogind polkit rtkit chrony
       pipewire wireplumber wireplumber-elogind alsa-pipewire libspa-bluetooth
       alsa-utils alsa-ucm-conf mesa-freedreno-dri mesa-vulkan-freedreno mesa-opencl
       vulkan-loader libva-utils noto-fonts-ttf noto-fonts-cjk noto-fonts-emoji)
@@ -95,22 +94,19 @@ groups=(wheel audio video)
 if ch getent group render >/dev/null; then groups+=(render); fi
 for group in "${groups[@]}"; do ch getent group "$group" >/dev/null; done
 group_list=$(IFS=,; echo "${groups[*]}")
-login_shell="/usr/bin/$LOGIN_SHELL"
+login_shell=/usr/bin/bash
 if ! ch test -x "$login_shell" || ! grep -Fxq "$login_shell" "$T/etc/shells"; then
-    echo "Selected login shell is missing or not registered: $login_shell" >&2
+    echo "Bash login shell is missing or not registered: $login_shell" >&2
     exit 1
 fi
 ch useradd -m -G "$group_list" -s "$login_shell" "$USERNAME"
+[[ $(ch getent passwd "$USERNAME" | cut -d: -f7) == "$login_shell" ]]
 # Void's chpasswd PAM stack uses pam_permit; select the hash explicitly.
 printf '%s:%s\n' "$USERNAME" "$PASSWORD" | ch chpasswd -c SHA512
 ch passwd -l root
 install -d "$T/etc/sudoers.d"
 printf '%%wheel ALL=(ALL:ALL) ALL\n' > "$T/etc/sudoers.d/10-wheel"
 chmod 440 "$T/etc/sudoers.d/10-wheel"
-if [[ "$LOGIN_SHELL" == zsh ]]; then
-    touch "$T/home/$USERNAME/.zshrc"
-    ch chown "$USERNAME:$USERNAME" "/home/$USERNAME/.zshrc"
-fi
 
 # Enable services in the persistent runit default runsvdir, not /var/service
 # (which may point through /run during boot).

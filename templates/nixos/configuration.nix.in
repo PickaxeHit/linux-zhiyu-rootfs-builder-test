@@ -50,6 +50,7 @@ in
     root.hashedPassword = "!";
     @USERNAME@ = {
       isNormalUser = true;
+      shell = pkgs.bashInteractive;
       extraGroups = [
         "wheel"
         "networkmanager"

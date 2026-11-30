@@ -120,7 +120,7 @@ bc bash /tmp/zhiyu-build-aur.sh
 # Everything above "base" (desktop, audio, fonts, NetworkManager) is
 # installed in the chroot below, where the package scriptlets run
 # against a root owned target and systemd tooling works.
-PKGS=(base base-devel archlinux-keyring git bash zsh openssh vim protobuf-c)
+PKGS=(base base-devel archlinux-keyring git bash openssh vim protobuf-c)
 
 # Use bootstrap repository configuration and trust for the initial transaction.
 bc pacstrap -P /mnt/target "${PKGS[@]}"
@@ -199,15 +199,13 @@ printf 'CHASSIS=tablet\n' | sudo tee "$T/etc/machine-info" >/dev/null
 
 # users
 # Keep video/render for headless hardware access; logind grants input access.
-c useradd -m -G wheel,video,render -s "/usr/bin/$LOGIN_SHELL" "$USERNAME"
+c useradd -m -G wheel,video,render -s /usr/bin/bash "$USERNAME"
+[[ $(c getent passwd "$USERNAME" | cut -d: -f7) == /usr/bin/bash ]]
+c test -x /usr/bin/bash
 printf '%s:%s\n' "$USERNAME" "$PASSWORD" | c chpasswd
 c passwd -l root
 echo '%wheel ALL=(ALL:ALL) ALL' | sudo tee "$T/etc/sudoers.d/10-wheel" >/dev/null
 sudo chmod 440 "$T/etc/sudoers.d/10-wheel"
-if [ "$LOGIN_SHELL" = zsh ]; then
-  sudo touch "$T/home/$USERNAME/.zshrc"
-  c chown "$USERNAME:$USERNAME" "/home/$USERNAME/.zshrc"
-fi
 
 # services
 c systemctl enable NetworkManager bluetooth

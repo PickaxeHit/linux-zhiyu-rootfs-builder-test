@@ -58,7 +58,7 @@ install -d "$rpm_config/rpm"
 printf '%%_install_langs all\n' > "$rpm_config/rpm/macros"
 XDG_CONFIG_HOME="$rpm_config" dnf "${installroot[@]}" --exclude=libcamera,libcamera-ipa -y install \
     @core @standard gettext-runtime \
-    fedora-release fedora-repos fedora-gpg-keys passwd \
+    fedora-release fedora-repos fedora-gpg-keys passwd bash \
     NetworkManager-wifi bluez wpa_supplicant \
     pipewire pipewire-alsa pipewire-pulseaudio wireplumber alsa-ucm \
     mesa-dri-drivers mesa-vulkan-drivers \
@@ -101,7 +101,9 @@ printf 'LANG=en_US.UTF-8\n' > "$target/etc/locale.conf"
 printf '127.0.0.1 localhost %s\n::1 localhost\n' "$HOST_NAME" > "$target/etc/hosts"
 # Keep video/render for camera and GPU access outside a local seat (e.g. SSH).
 # logind grants input and audio access to the active local session.
-ch useradd -m -G wheel,video,render "$USERNAME"
+ch useradd -m -G wheel,video,render -s /bin/bash "$USERNAME"
+[[ $(ch getent passwd "$USERNAME" | cut -d: -f7) == /bin/bash ]]
+ch test -x /bin/bash
 printf '%s:%s\n' "$USERNAME" "$PASSWORD" | ch chpasswd
 ch passwd -l root
 ch systemctl --root=/ disable qbootctl.service

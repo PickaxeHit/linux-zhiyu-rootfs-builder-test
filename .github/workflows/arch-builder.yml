@@ -16,11 +16,6 @@ on:
         description: Password
         type: string
         default: changeme
-      shell:
-        description: Login shell
-        type: choice
-        options: [zsh, bash]
-        default: zsh
       hostname:
         description: Hostname
         type: string
@@ -56,7 +51,6 @@ jobs:
           DESKTOP: ${{ inputs.desktop }}
           USERNAME: ${{ inputs.username }}
           PASSWORD: ${{ secrets.ROOTFS_PASSWORD || inputs.password }}
-          LOGIN_SHELL: ${{ inputs.shell }}
           HOST_NAME: ${{ inputs.hostname }}
           PACKAGE_REPOSITORY: ${{ inputs.package_repository }}
         run: |
