@@ -16,7 +16,10 @@ for name in qrtr qbootctl hexagonrpcd; do
     if [[ $name == hexagonrpcd ]]; then
         # The legacy AUR recipe names linux-headers, but this userspace
         # program needs exported UAPI headers, not a kernel build tree.
-        test -f /usr/include/linux/fastrpc.h
+        test -f /usr/include/misc/fastrpc.h || {
+            echo "Missing FastRPC UAPI header: /usr/include/misc/fastrpc.h (linux-api-headers)" >&2
+            exit 1
+        }
         cat >> "$src/PKGBUILD" <<'PKGBUILD'
 for _i in "${!makedepends[@]}"; do
     if [[ ${makedepends[_i]} == linux-headers ]]; then

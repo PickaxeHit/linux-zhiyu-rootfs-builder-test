@@ -198,7 +198,9 @@ ch apt-get install -y --no-install-recommends \
 ch systemctl enable zhiyu-sensord
 
 # ---- 5. configure the distro-provided FastRPC daemon ----
-sudo bash scripts/install-fastrpc-units.sh "$T"
+# Debian ships /usr/bin/hexagonrpcd as a shell wrapper. Use its actual
+# daemon for explicit board-specific arguments and dependency checks.
+sudo bash scripts/install-fastrpc-units.sh "$T" /usr/libexec/hexagonrpc/hexagonrpcd
 # Debian's generic CHRE service would compete with the two Zhiyu PDs.
 ch systemctl mask hexagonrpcd.service hexagonrpcd-suspend.service hexagonrpcd-resume.service
 ch systemd-sysusers
@@ -233,10 +235,13 @@ fi
 ch systemctl get-default
 ch dpkg-query -W --showformat='${Package} ${Version}\n' qbootctl qcom-va-driver sensh hexagonrpcd qrtr-tools libcamera-zhiyu zhiyu-sensord
 ch bash -ec '
-  for binary in /usr/bin/sensh /usr/bin/hexagonrpcd /usr/bin/qbootctl /usr/bin/zhiyu-sensord; do
+  test -x /usr/bin/hexagonrpcd
+  /bin/sh -n /usr/bin/hexagonrpcd
+  for binary in /usr/bin/sensh /usr/libexec/hexagonrpc/hexagonrpcd /usr/bin/qbootctl /usr/bin/zhiyu-sensord; do
     test -x "$binary"
-    deps=$(ldd "$binary")
-    printf "%s\n%s\n" "$binary" "$deps"
+    printf "Checking %s\n" "$binary"
+    deps=$(ldd "$binary" 2>&1) || { echo "$deps" >&2; exit 1; }
+    printf "%s\n" "$deps"
     if grep -q "not found" <<< "$deps"; then exit 1; fi
   done
 '
