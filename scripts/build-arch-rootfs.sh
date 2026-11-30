@@ -111,7 +111,10 @@ if bc pacman-conf --repo-list | grep -Eq '^(alarm|aur)$'; then
   echo 'Unexpected ALARM repository in bootstrap' >&2; exit 1
 fi
 bc pacman -Syu --noconfirm
-bc pacman -S --needed --noconfirm arch-install-scripts
+bc pacman -S --needed --noconfirm arch-install-scripts base-devel git meson ninja linux-api-headers
+# Fetch current AUR recipes; build in the disposable bootstrap, not the target.
+sudo install -Dm755 scripts/build-arch-aur.sh "$B/tmp/zhiyu-build-aur.sh"
+bc bash /tmp/zhiyu-build-aur.sh
 
 # ---- 2. pacstrap: only the base system ----
 # Everything above "base" (desktop, audio, fonts, NetworkManager) is
@@ -131,6 +134,12 @@ c pacman-key --add /var/tmp/arch-port.key
 c pacman-key --lsign-key "$fingerprint"
 sudo rm -f "$T/var/tmp/arch-port.key"
 c pacman-conf --repo-list
+# Install the native AUR packages before resolving BSP package dependencies.
+sudo install -d "$T/var/tmp/zhiyu-aur" "$T/usr/share/zhiyu"
+sudo cp "$B"/var/tmp/zhiyu-aur/packages/*.pkg.tar.zst "$T/var/tmp/zhiyu-aur/"
+sudo install -m644 "$B/var/tmp/zhiyu-aur/sources.tsv" "$T/usr/share/zhiyu/aur-sources.tsv"
+c bash -ec 'pacman -U --needed --noconfirm /var/tmp/zhiyu-aur/*.pkg.tar.zst'
+sudo rm -rf "$T/var/tmp/zhiyu-aur"
 
 # ---- 3. application layer, inside the new system ----
 # vulkan-freedreno is Turnip and opencl-mesa is rusticl: without
@@ -224,7 +233,10 @@ echo "libcamera ABI series: Port=$upstream_abi Zhiyu=$bsp_abi"
 c pacman -Su --needed --noconfirm --ask=4 \
   linux-zhiyu-modules linux-zhiyu-headers linux-zhiyu-firmware \
   libcamera-zhiyu zhiyu-sensord linux-zhiyu-images \
-  sensh hexagonrpcd qrtr qbootctl qcom-va-driver
+  sensh qcom-va-driver
+# The sensh package has an exact QRTR upstream-version dependency.
+# Pacman rejects a newer incompatible AUR version rather than installing it.
+c pacman -Q qrtr qbootctl hexagonrpcd
 sudo bash scripts/install-fastrpc-units.sh "$T"
 c systemd-sysusers
 c install -d -o fastrpc -g fastrpc -m 755 /usr/share/qcom/sensors/registry
@@ -318,7 +330,7 @@ c bash -ec '
   shopt -s nullglob
   camera_libs=(/usr/lib/libcamera.so.*)
   ((${#camera_libs[@]})) || { echo "No libcamera shared library installed" >&2; exit 1; }
-  for f in /usr/bin/qbootctl /usr/bin/zhiyu-sensord /usr/bin/sensh /usr/lib/dri/qcom_drv_video.so /usr/lib/libcamera*.so* /usr/lib/spa-0.2/libcamera/*.so /usr/lib/gstreamer-1.0/libgstlibcamera.so; do
+  for f in /usr/bin/qbootctl /usr/bin/hexagonrpcd /usr/bin/qrtr-lookup /usr/bin/zhiyu-sensord /usr/bin/sensh /usr/lib/dri/qcom_drv_video.so /usr/lib/libcamera*.so* /usr/lib/spa-0.2/libcamera/*.so /usr/lib/gstreamer-1.0/libgstlibcamera.so; do
     # GStreamer plugin is optional when not installed by the chosen desktop.
     [[ "$f" != /usr/lib/gstreamer-1.0/libgstlibcamera.so || -f "$f" ]] || continue
     [[ -f "$f" ]] || { echo "Missing $f" >&2; exit 1; }

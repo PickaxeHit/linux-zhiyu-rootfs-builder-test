@@ -1,7 +1,7 @@
 # Zhiyu Rootfs Builder
 
 The Debian, Arch Linux Port (AArch64), Fedora and Void Linux workflows produce standalone root filesystems.
-Their device packages come from the [Zhiyu test package repository](https://github.com/PickaxeHit/linux-zhiyu-test/releases) by default. The traditional rootfs builders install third-party software from the distro or BSP package repositories, without compiling it during rootfs assembly.
+Their device packages come from the [Zhiyu test package repository](https://github.com/PickaxeHit/linux-zhiyu-test/releases) by default. The traditional rootfs builders install third-party software from the distro or BSP package repositories, except Arch AUR packages, which are built from current community PKGBUILDs during rootfs assembly.
 The NixOS deployment workflow builds a root filesystem and its four paired Android
 boot images from a single generated NixOS configuration. Download them together
 from one Actions run.
@@ -106,7 +106,7 @@ cache. Nix handles substitution during the deployment build.
 
 The Arch workflow uses the community [drzee.net AArch64 port](https://ports.archlinux.page/aarch64/) (ARMv8.2+), not ALARM. It selects the newest dated signed bootstrap by default; set `bootstrap_date` to `YYYY.MM.DD` to override. The bootstrap date does not pin the rolling package repositories.
 
-The bootstrap signature is verified with the Port public key and its published long key ID `0CF25682E6BA0751`. For stronger trust pinning, set the repository Actions variable `ARCH_PORT_KEY_FINGERPRINT` to the full independently verified 40-hex fingerprint. The target uses the Port repos and its own initialized pacman keyring. The BSP builds packages in a verified Arch Port bootstrap container and publishes the extra AUR and locked-source packages. The builder checks the camera ABI and shared-library dependencies.
+The bootstrap signature is verified with the Port public key and its published long key ID `0CF25682E6BA0751`. For stronger trust pinning, set the repository Actions variable `ARCH_PORT_KEY_FINGERPRINT` to the full independently verified 40-hex fingerprint. The target uses the Port repos and its own initialized pacman keyring. The BSP builds its own packages in a verified Arch Port bootstrap container, but does not distribute AUR packages. The builder fetches current qrtr, qbootctl and hexagonrpcd PKGBUILDs, builds them using makepkg as an unprivileged user, and installs them with pacman. It records the actual versions and recipe commits in /usr/share/zhiyu/aur-sources.tsv. The BSP sensh package declares its required QRTR upstream version; a mismatch fails dependency resolution. The builder also checks the camera ABI and shared-library dependencies.
 
 Artifacts are named `arch-aarch64-<desktop>-rootfs.tar.xz`.
 
