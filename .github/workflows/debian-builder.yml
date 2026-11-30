@@ -28,7 +28,7 @@ on:
       package_repository:
         description: Package repository (owner/repo)
         type: string
-        default: PickaxeHit/linux-zhiyu-pkgs
+        default: PickaxeHit/linux-zhiyu-test
 
 jobs:
   build:

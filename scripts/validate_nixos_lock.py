@@ -8,7 +8,7 @@ import sys
 
 
 def locked_revisions(lock, expected_repository=None):
-    expected_repository = expected_repository or os.environ.get("BSP_REPOSITORY") or "PickaxeHit/linux-zhiyu"
+    expected_repository = expected_repository or os.environ.get("BSP_REPOSITORY") or "PickaxeHit/linux-zhiyu-test"
     nodes = lock["nodes"]
     inputs = nodes[lock["root"]]["inputs"]
     if inputs.get("nixpkgs") != ["zhiyu", "nixpkgs"]:

@@ -1,7 +1,7 @@
 # Zhiyu Rootfs Builder
 
-The Debian, Arch Linux Port (AArch64), Fedora and experimental Void Linux workflows produce standalone root filesystems.
-Their device packages come from the [Zhiyu package repository](https://github.com/PickaxeHit/linux-zhiyu-pkgs/releases).
+The Debian, Arch Linux Port (AArch64), Fedora and Void Linux workflows produce standalone root filesystems.
+Their device packages come from the [Zhiyu test package repository](https://github.com/PickaxeHit/linux-zhiyu-test/releases) by default. The traditional rootfs builders install third-party software from the distro or BSP package repositories, without compiling it during rootfs assembly.
 The NixOS deployment workflow builds a root filesystem and its four paired Android
 boot images from a single generated NixOS configuration. Download them together
 from one Actions run.
@@ -81,7 +81,7 @@ and preserve the matching rootfs and image set.
 ## BSP versions and cache
 
 The builder repository stores templates. At the start of each build, Nix resolves
-the current `main` commit of the selected `bsp_repository` (default: [linux-zhiyu](https://github.com/PickaxeHit/linux-zhiyu))
+the current `main` commit of the selected `bsp_repository` (default: [linux-zhiyu-test](https://github.com/PickaxeHit/linux-zhiyu-test))
 and follows the nixpkgs version pinned by that BSP. The generated lock stays
 fixed for that build and is installed at `/etc/nixos/flake.lock` alongside
 `flake.nix` and `configuration.nix`. The archive manifest records the exact
@@ -94,7 +94,7 @@ for subsequent rebuilds.
 
 CI keeps the official Nix cache enabled. In the builder repository, set the Actions
 variable `ZHIYU_BSP_CACHE_PUBLIC_KEY` to the BSP cache's public key to enable
-its signed package Release cache from `package_repository` (default: [linux-zhiyu-pkgs](https://github.com/PickaxeHit/linux-zhiyu-pkgs/releases/tag/nix-cache-index)). For test BSP builds, select `PickaxeHit/linux-zhiyu-test` for both inputs, or set `BSP_REPOSITORY` when running the script locally. The deployment does not publish its NixOS
+its signed package Release cache from `package_repository` (default: [linux-zhiyu-test](https://github.com/PickaxeHit/linux-zhiyu-test/releases/tag/nix-cache-index)). Both repositories can be overridden. The deployment does not publish its NixOS
 store closure to the BSP cache.
 
 The BSP NixOS module uses `system.replaceDependencies` to substitute the
@@ -106,11 +106,11 @@ cache. Nix handles substitution during the deployment build.
 
 The Arch workflow uses the community [drzee.net AArch64 port](https://ports.archlinux.page/aarch64/) (ARMv8.2+), not ALARM. It selects the newest dated signed bootstrap by default; set `bootstrap_date` to `YYYY.MM.DD` to override. The bootstrap date does not pin the rolling package repositories.
 
-The bootstrap signature is verified with the Port public key and its published long key ID `0CF25682E6BA0751`. For stronger trust pinning, set the repository Actions variable `ARCH_PORT_KEY_FINGERPRINT` to the full independently verified 40-hex fingerprint. The target uses the Port repos and its own initialized pacman keyring. The existing Zhiyu pacman repository is unchanged and still contains packages built on ALARM; the builder checks the camera version series and shared-library dependencies, but these checks do not establish full ABI compatibility. Rebuild the BSP against Port before declaring production support.
+The bootstrap signature is verified with the Port public key and its published long key ID `0CF25682E6BA0751`. For stronger trust pinning, set the repository Actions variable `ARCH_PORT_KEY_FINGERPRINT` to the full independently verified 40-hex fingerprint. The target uses the Port repos and its own initialized pacman keyring. The BSP builds packages in a verified Arch Port bootstrap container and publishes the extra AUR and locked-source packages. The builder checks the camera ABI and shared-library dependencies.
 
 Artifacts are named `arch-aarch64-<desktop>-rootfs.tar.xz`.
 
-## Void Linux (experimental, aarch64 glibc)
+## Void Linux (aarch64 glibc)
 
 Use **Build Rootfs (Void Linux)** in Actions. KDE Plasma (SDDM), GNOME (GDM) and a command-line-only system are available. Builds are manually triggered and default to KDE. Plasma Mobile is not offered because the complete upstream package set was not found in Void.
 

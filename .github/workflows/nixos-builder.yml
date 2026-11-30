@@ -27,11 +27,11 @@ on:
       bsp_repository:
         description: BSP repository (owner/repo)
         type: string
-        default: PickaxeHit/linux-zhiyu
+        default: PickaxeHit/linux-zhiyu-test
       package_repository:
         description: Cache repository (owner/repo)
         type: string
-        default: PickaxeHit/linux-zhiyu-pkgs
+        default: PickaxeHit/linux-zhiyu-test
 
 permissions:
   contents: read
@@ -46,8 +46,8 @@ jobs:
       CONFIGURATION: ${{ inputs.configuration || 'flake' }}
       ROOTFS_USERNAME: ${{ inputs.username }}
       ROOTFS_HOSTNAME: ${{ inputs.hostname }}
-      BSP_REPOSITORY: ${{ inputs.bsp_repository || 'PickaxeHit/linux-zhiyu' }}
-      PACKAGE_REPOSITORY: ${{ inputs.package_repository || 'PickaxeHit/linux-zhiyu-pkgs' }}
+      BSP_REPOSITORY: ${{ inputs.bsp_repository || 'PickaxeHit/linux-zhiyu-test' }}
+      PACKAGE_REPOSITORY: ${{ inputs.package_repository || 'PickaxeHit/linux-zhiyu-test' }}
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:

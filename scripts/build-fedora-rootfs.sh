@@ -46,15 +46,12 @@ installroot=(
 )
 board=(
     linux-zhiyu-modules linux-zhiyu-headers linux-zhiyu-firmware
-    linux-zhiyu-images zhiyu-sensord hexagonrpc sensh
+    linux-zhiyu-images zhiyu-sensord hexagonrpc sensh qcom-va-driver
 )
-# Select the Zhiyu provider before DNF resolves the desktop's camera
-# dependencies. The Fedora library and IPA RPMs own the same files.
-if [[ "$RELEASE" == rawhide ]]; then
-    camera=libcamera-zhiyu
-else
-    camera='libcamera-zhiyu-0.7.*'
-fi
+# Select the Zhiyu provider matching the enabled Fedora repositories.
+upstream=$(dnf "${installroot[@]}" -q repoquery --disablerepo=zhiyu --latest-limit=1 --arch=aarch64 --queryformat '%{version}' libcamera | sort -u)
+abi=$(sed -nE 's/^([0-9]+\.[0-9]+).*/\1/p' <<< "$upstream" | sort -u)
+case $abi in 0.7|0.8) camera="libcamera-zhiyu-$abi.*";; *) echo "Unsupported Fedora camera ABI: $upstream" >&2; exit 1;; esac
 # Keep the translation files carried by RPMs in addition to the langpacks.
 rpm_config="$target/.zhiyu-rpm-config"
 install -d "$rpm_config/rpm"
@@ -65,7 +62,7 @@ XDG_CONFIG_HOME="$rpm_config" dnf "${installroot[@]}" --exclude=libcamera,libcam
     NetworkManager-wifi bluez wpa_supplicant \
     pipewire pipewire-alsa pipewire-pulseaudio wireplumber alsa-ucm \
     mesa-dri-drivers mesa-vulkan-drivers \
-    qbootctl qmic qrtr \
+    qbootctl qrtr \
     "${board[@]}" "$camera" "${desktop[@]}"
 
 install -Dm644 "$rpm_config/rpm/macros" "$target/etc/rpm/macros.zhiyu-langpacks"
@@ -130,7 +127,7 @@ else
     ch systemctl --root=/ set-default multi-user.target
 fi
 ch rpm -q "${board[@]}" libcamera-zhiyu mesa-dri-drivers mesa-vulkan-drivers \
-    hostname gettext-runtime chrony zram-generator zram-generator-defaults qbootctl qmic qrtr
+    hostname gettext-runtime chrony zram-generator zram-generator-defaults qbootctl qrtr
 
 umount -R "$target/dev"
 umount "$target/proc"

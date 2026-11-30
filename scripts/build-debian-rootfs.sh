@@ -2,21 +2,6 @@
 set -eo pipefail
 
 MIRROR=http://deb.debian.org/debian
-# qbootctl marks the boot slot successful (Debian packages it, our ALARM
-# image has to build it from the AUR).  qcom-va-driver provides
-# /usr/lib/dri/qcom_drv_video.so; Debian has it in sid only, so it is built
-# from this pinned tarball when the release does not carry it.
-# sid's arm64 package: needs only libva-driver-abi-1.0, libc6 >= 2.34 and
-# libstdc++6 >= 14, and the .so itself asks for GLIBC <= 2.34 / GLIBCXX
-# <= 3.4.30, so it installs on trixie and forky as well.
-VA_DEB_URL=http://deb.debian.org/debian/pool/main/q/qcom-va-driver/qcom-va-driver_1.1.0-1_arm64.deb
-VA_DRIVER_URL=https://github.com/radxa-pkg/qcom-va-driver/archive/0980a1decf26d34c9aa71cd0a4a0d25703a7a17f.tar.gz
-# Desktop-side remote procedure daemon for the ADSP (hexagonrpcd + units);
-# the AUR package is gone, so build upstream.
-HEXAGONRPC_URL=https://github.com/linux-msm/hexagonrpc/archive/da7a3742ab8d5273a281b70ee11f16fb2cb6a690.tar.gz
-HEXAGONRPC_SRC=hexagonrpc-da7a3742ab8d5273a281b70ee11f16fb2cb6a690
-VA_DRIVER_SRC=qcom-va-driver-0980a1decf26d34c9aa71cd0a4a0d25703a7a17f
-
 [[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "invalid username"; exit 1; }
 [[ "$HOST_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || { echo "invalid hostname"; exit 1; }
 if ! [[ "$PACKAGE_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$ ]] ||
@@ -52,9 +37,10 @@ ch() { sudo chroot "$T" /usr/bin/env -i HOME=/root TERM=dumb \
 
 cat <<EOF | sudo tee "$T/etc/apt/sources.list" >/dev/null
 deb $MIRROR $RELEASE main contrib non-free non-free-firmware
-deb $MIRROR $RELEASE-updates main contrib non-free non-free-firmware
 EOF
-if [ "$RELEASE" != "sid" ] && [ "$RELEASE" != "forky" ]; then
+if [ "$RELEASE" = "trixie" ]; then
+  echo "deb $MIRROR $RELEASE-updates main contrib non-free non-free-firmware" |
+    sudo tee -a "$T/etc/apt/sources.list" >/dev/null
   echo "deb http://security.debian.org/debian-security $RELEASE-security main contrib non-free non-free-firmware" |
     sudo tee -a "$T/etc/apt/sources.list" >/dev/null
 fi
@@ -125,7 +111,9 @@ if [ "$RELEASE" = "trixie" ]; then
     sudo tee -a "$T/etc/apt/sources.list" >/dev/null
   ch apt-get update
   ch apt-get install -y --no-install-recommends -t trixie-backports \
-    libgl1-mesa-dri mesa-vulkan-drivers libegl-mesa0 libglx-mesa0 libgbm1
+    libgl1-mesa-dri mesa-vulkan-drivers libegl-mesa0 libglx-mesa0 libgbm1 qcom-va-driver
+else
+  ch apt-get install -y --no-install-recommends qcom-va-driver
 fi
 MESA_VER=$(ch dpkg-query -W -f='${Version}' libgl1-mesa-dri 2>/dev/null || true)
 echo "mesa (libgl1-mesa-dri): $MESA_VER"
@@ -192,88 +180,28 @@ ch systemctl enable ssh
 printf 'deb [arch=arm64 trusted=yes] %s ./\n' "$PACKAGE_REPO_BASE" |
   sudo tee "$T/etc/apt/sources.list.d/zhiyu.list" >/dev/null
 ch apt-get update
-# The repository carries both libcamera ABIs; ask for the 0.7 one, which is
-# what the packages that link against libcamera in this image are built for.
+# Match the official camera library ABI, not the suite name.
+camera_abi=
+for abi in 0.8 0.7; do
+    if ch apt-cache show "libcamera$abi" 2>/dev/null | grep '^Package: ' >/dev/null; then
+        camera_abi=$abi
+        break
+    fi
+done
+[[ -n "$camera_abi" ]] || { echo 'Unsupported Debian libcamera ABI' >&2; exit 1; }
 ch apt-get install -y --no-install-recommends \
   linux-zhiyu-modules linux-zhiyu-headers linux-zhiyu-firmware \
-  'libcamera-zhiyu=0.7.*' zhiyu-sensord linux-zhiyu-images
+  "libcamera-zhiyu=$camera_abi.*" zhiyu-sensord linux-zhiyu-images \
+  sensh hexagonrpcd qrtr-tools
 ch systemctl enable zhiyu-sensord
 
-# ---- 5. VA-API driver ----
-# Use Debian's own package (sid builds an arm64 .deb that installs
-# fine on trixie and forky) and only build the pinned upstream
-# tarball when it cannot be fetched.
-sudo mkdir -p "$T/var/tmp/build"
-if sudo curl -fsSL "$VA_DEB_URL" -o "$T/var/tmp/qcom-va-driver.deb"; then
-  echo "installing Debian's qcom-va-driver package"
-  ch apt-get install -y --no-install-recommends /var/tmp/qcom-va-driver.deb
-else
-  echo "cannot fetch the Debian package, building $VA_DRIVER_SRC"
-  ch apt-get install -y --no-install-recommends \
-    meson ninja-build pkg-config g++ libva-dev libdrm-dev \
-    libgbm-dev libegl-dev libgles-dev
-  sudo curl -fsSL "$VA_DRIVER_URL" -o "$T/var/tmp/build/va.tar.gz"
-  ch tar -xzf /var/tmp/build/va.tar.gz -C /var/tmp/build
-  ch meson setup /var/tmp/build/va-build "/var/tmp/build/$VA_DRIVER_SRC" \
-    --buildtype=release --prefix=/usr --libdir=lib \
-    -Dgpu_copy=auto -Dcdsp_vpp=disabled -Dvulkan_vpp=disabled
-  ch meson compile -C /var/tmp/build/va-build
-  ch env DESTDIR=/var/tmp/va-root meson install \
-    -C /var/tmp/build/va-build --no-rebuild
-  sudo install -d "$T/var/tmp/va-root/DEBIAN"
-  printf 'Package: qcom-va-driver\nVersion: 1.1.1-1\nArchitecture: arm64\nMaintainer: rootfs-builder\nDepends: libva2, libdrm2, libgbm1, libegl1, libgles2\nDescription: VA-API backend for Qualcomm Iris stateful V4L2 M2M\n' |
-    sudo tee "$T/var/tmp/va-root/DEBIAN/control" >/dev/null
-  sudo chown -R root:root "$T/var/tmp/va-root"
-  sudo dpkg-deb --build --root-owner-group "$T/var/tmp/va-root" "$T/var/tmp/qcom-va-driver.deb" >/dev/null
-  ch dpkg -i /var/tmp/qcom-va-driver.deb
-fi
-
-# ---- 5c. hexagonrpc (ADSP remote procedure daemon) ----
-# hexagonrpcd + its systemd units; the sensor daemon and anything
-# else talking to the ADSP needs these.
-sudo mkdir -p "$T/var/tmp/build"
-sudo curl -fsSL "$HEXAGONRPC_URL" -o "$T/var/tmp/build/hrpc.tar.gz"
-ch tar -xzf /var/tmp/build/hrpc.tar.gz -C /var/tmp/build
-ch apt-get install -y --no-install-recommends meson ninja-build pkg-config g++ libsystemd-dev curl
-ch meson setup /var/tmp/build/hrpc-build "/var/tmp/build/$HEXAGONRPC_SRC" \
-  --buildtype=release --prefix=/usr --libdir=lib
-ch meson compile -C /var/tmp/build/hrpc-build
-ch env DESTDIR=/var/tmp/build/hrpc-root meson install \
-  -C /var/tmp/build/hrpc-build --no-rebuild
-sudo cp -a "$T/var/tmp/build/hrpc-root/." "$T/"
-ch systemctl enable hexagonrpcd-adsp-rootpd hexagonrpcd-adsp-sensorspd
-
-# ---- 5d. sensh (SNS client) and its build-time deps ----
-# sensh reads the ADSP sensor service over QMI; it needs the qmic
-# code generator and libqrtr.  None of this is packaged in Debian,
-# so build it from upstream inside the chroot.
-ch apt-get install -y --no-install-recommends \
-  build-essential meson ninja-build pkg-config git \
-  libprotobuf-c-dev protobuf-c-compiler
-ch git clone --depth 1 https://github.com/linux-msm/qmic /var/tmp/qmic-src
-ch make -C /var/tmp/qmic-src
-ch make -C /var/tmp/qmic-src install
-ch git clone --depth 1 https://github.com/linux-msm/qrtr /var/tmp/qrtr-src
-ch meson setup /var/tmp/qrtr-src/build /var/tmp/qrtr-src \
-  --buildtype=release --prefix=/usr --libdir=lib
-ch meson compile -C /var/tmp/qrtr-src/build
-ch meson install -C /var/tmp/qrtr-src/build
-ch git clone --depth 1 https://gitlab.com/flamingradian/sensh /var/tmp/sensh-src
-ch meson setup /var/tmp/sensh-src/build /var/tmp/sensh-src \
-  --buildtype=release --prefix=/usr
-ch meson compile -C /var/tmp/sensh-src/build
-ch install -Dm755 /var/tmp/sensh-src/build/sensh /usr/local/bin/sensh
-ch ldconfig
-# fastrpc user + device node group, and the SNS registry/config that
-# hexagonrpcd serves to the ADSP (from the stock vendor image).
-sudo install -Dm644 /dev/stdin "$T/usr/lib/sysusers.d/fastrpc.conf" >/dev/null <<'EOF'
-u fastrpc - "FastRPC" /var/lib/fastrpc
-d /var/lib/fastrpc 0755 fastrpc fastrpc
-EOF
-# The SNS config/registry arrives with zhiyu-firmware; only the
-# writable registry directory has to be created for the fastrpc user.
-ch systemd-sysusers || true
+# ---- 5. configure the distro-provided FastRPC daemon ----
+sudo bash scripts/install-fastrpc-units.sh "$T"
+# Debian's generic CHRE service would compete with the two Zhiyu PDs.
+ch systemctl mask hexagonrpcd.service hexagonrpcd-suspend.service hexagonrpcd-resume.service
+ch systemd-sysusers
 ch install -d -o fastrpc -g fastrpc -m 755 /usr/share/qcom/sensors/registry
+ch systemctl enable hexagonrpcd-adsp-rootpd hexagonrpcd-adsp-sensorspd
 
 # ---- 6. boot slot marking ----
 # Trigger the packaged service from udev and wait for both slot links.
@@ -301,7 +229,15 @@ if [ -n "$DM_UNIT" ]; then
   fi
 fi
 ch systemctl get-default
-ch dpkg-query -W --showformat='${Package} ${Version}\n' qbootctl qcom-va-driver mesa-libgallium 2>/dev/null || true
+ch dpkg-query -W --showformat='${Package} ${Version}\n' qbootctl qcom-va-driver sensh hexagonrpcd qrtr-tools libcamera-zhiyu zhiyu-sensord
+ch bash -ec '
+  for binary in /usr/bin/sensh /usr/bin/hexagonrpcd /usr/bin/qbootctl /usr/bin/zhiyu-sensord; do
+    test -x "$binary"
+    deps=$(ldd "$binary")
+    printf "%s\n%s\n" "$binary" "$deps"
+    if grep -q "not found" <<< "$deps"; then exit 1; fi
+  done
+'
 # Debian's libva looks in /usr/lib/<triplet>/dri; find avoids the
 # ls exit status of a directory that does not exist (set -o pipefail).
 find "$T/usr/lib" -name '*_drv_video.so' 2>/dev/null | head || true
@@ -332,7 +268,6 @@ sudo umount -R "$T/proc" 2>/dev/null || true
 sudo umount -R "$T/sys" 2>/dev/null || true
 sudo umount -R "$T/dev" 2>/dev/null || true
 trap - EXIT
-sudo rm -rf "$T/var/tmp/build" "$T/var/tmp/va-root" "$T/var/tmp/qcom-va-driver.deb"
 sudo rm -f "$T/etc/resolv.conf"
 ch apt-get clean
 sudo rm -rf "$T/var/lib/apt/lists"/* "$T/var/log/apt"/* || true

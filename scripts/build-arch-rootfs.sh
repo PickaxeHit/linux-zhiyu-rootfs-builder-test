@@ -19,17 +19,6 @@ else
   [[ -n "$F" ]] || { echo 'No dated Arch Port bootstrap found' >&2; exit 1; }
 fi
 TARBALL_URL=$BOOTSTRAP_DIR/$F
-# Pinned qcom-va-driver: the VA-API backend for Qualcomm Iris, installed as
-# /usr/lib/dri/qcom_drv_video.so together with the msm and v4l2 aliases.  It
-# is built as a package in the bootstrap (that is aarch64 already), so the
-# target only has to install a .pkg.tar.zst, exactly like qbootctl.
-VA_DRIVER_URL=https://github.com/radxa-pkg/qcom-va-driver/archive/0980a1decf26d34c9aa71cd0a4a0d25703a7a17f.tar.gz
-VA_DRIVER_SRC=qcom-va-driver-0980a1decf26d34c9aa71cd0a4a0d25703a7a17f
-# Desktop-side remote procedure daemon for the ADSP (hexagonrpcd + units).
-# The AUR package for this is gone; build from upstream.
-HEXAGONRPC_URL=https://github.com/linux-msm/hexagonrpc/archive/da7a3742ab8d5273a281b70ee11f16fb2cb6a690.tar.gz
-HEXAGONRPC_SRC=hexagonrpc-da7a3742ab8d5273a281b70ee11f16fb2cb6a690
-
 [[ "$USERNAME" =~ ^[a-z_][a-z0-9_-]{0,31}$ ]] || { echo "invalid username"; exit 1; }
 [[ "$HOST_NAME" =~ ^[A-Za-z0-9][A-Za-z0-9-]*$ ]] || { echo "invalid hostname"; exit 1; }
 if ! [[ "$PACKAGE_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+$ ]] ||
@@ -122,65 +111,12 @@ if bc pacman-conf --repo-list | grep -Eq '^(alarm|aur)$'; then
   echo 'Unexpected ALARM repository in bootstrap' >&2; exit 1
 fi
 bc pacman -Syu --noconfirm
-# protobuf-c is what sensh links against; qmic/qrtr are built below
-bc pacman -S --needed --noconfirm arch-install-scripts base-devel git meson ninja pkgconf curl protobuf-c
-
-# zstd packages for makepkg (bootstrap side)
-bc sed -i -E "s/^#?PKGEXT=.*/PKGEXT='.pkg.tar.zst'/" /etc/makepkg.conf
-
-# ---- 1b. build qbootctl (AUR) inside the bootstrap ----
-bc useradd -m builder
-echo 'builder ALL=(ALL) NOPASSWD: ALL' | sudo tee "$B/etc/sudoers.d/99-builder" >/dev/null
-sudo chmod 440 "$B/etc/sudoers.d/99-builder"
-bc install -d -o builder -g builder /var/tmp/pkgs
-bc runuser -u builder -- env PKGDEST=/var/tmp/pkgs bash -c \
-  'cd ~ && git clone --depth 1 https://aur.archlinux.org/qbootctl.git && cd qbootctl && makepkg -sA --noconfirm'
-
-# ---- 1c. build qcom-va-driver inside the bootstrap ----
-# The plain upstream build (gpu_copy=auto, no CDSP/Vulkan VPP
-# skeletons), which is what the board actually runs.
-sudo mkdir -p "$B/var/tmp/va-pkg"
-sudo tee "$B/var/tmp/va-pkg/PKGBUILD" >/dev/null <<EOF
-pkgname=qcom-va-driver
-pkgver=1.1.1
-pkgrel=1
-pkgdesc='VA-API backend for Qualcomm Iris stateful V4L2 M2M decoding and H.264/HEVC encoding'
-arch=('aarch64')
-url='https://github.com/radxa-pkg/qcom-va-driver'
-license=('MIT')
-depends=('glibc' 'gcc-libs' 'libva' 'libdrm' 'mesa' 'libglvnd')
-makedepends=('meson' 'ninja' 'pkgconf')
-options=('!strip')
-source=("$VA_DRIVER_URL")
-sha256sums=('SKIP')
-
-build() {
-  # Same configuration the board runs: GPU copy for surface
-  # conversions, no CDSP/Vulkan video processing (those need ghc and
-  # Vulkan headers, and VA-API decode/encode does not use them).
-  meson setup build "\$srcdir/$VA_DRIVER_SRC" \\
-    --buildtype=release --prefix=/usr --libdir=lib \\
-    -Dgpu_copy=auto -Dcdsp_vpp=disabled -Dvulkan_vpp=disabled
-  meson compile -C build
-}
-
-package() {
-  DESTDIR="\$pkgdir" meson install -C build --no-rebuild
-  install -d "\$pkgdir/usr/share/doc/\$pkgname"
-  cp -a "\$srcdir/$VA_DRIVER_SRC/patches" "\$pkgdir/usr/share/doc/\$pkgname/"
-}
-EOF
-# "builder" only exists inside the bootstrap, so the chown has to run there.
-bc chown -R builder:builder /var/tmp/va-pkg
-bc runuser -u builder -- env PKGDEST=/var/tmp/pkgs bash -c \
-  'cd /var/tmp/va-pkg && makepkg -sA --noconfirm'
-bc bash -c 'ls -l /var/tmp/pkgs/*.pkg.tar.zst'
+bc pacman -S --needed --noconfirm arch-install-scripts
 
 # ---- 2. pacstrap: only the base system ----
 # Everything above "base" (desktop, audio, fonts, NetworkManager) is
 # installed in the chroot below, where the package scriptlets run
 # against a root owned target and systemd tooling works.
-# sensh is built in bootstrap but runs in target; keep its protobuf-c runtime here.
 PKGS=(base base-devel archlinux-keyring git bash zsh openssh vim protobuf-c)
 
 # Use bootstrap repository configuration and trust for the initial transaction.
@@ -195,81 +131,6 @@ c pacman-key --add /var/tmp/arch-port.key
 c pacman-key --lsign-key "$fingerprint"
 sudo rm -f "$T/var/tmp/arch-port.key"
 c pacman-conf --repo-list
-
-# Copy the packages built in the bootstrap into the new system.
-bc bash -c 'cp /var/tmp/pkgs/*.pkg.tar.zst /mnt/target/var/tmp/'
-
-# qbootctl and the VA-API driver were built in 1b/1c; install them
-# into the new system before anything verifies them.
-c bash -c 'pacman -U --noconfirm /var/tmp/qbootctl-*.pkg.tar.zst'
-c bash -c 'pacman -U --noconfirm /var/tmp/qcom-va-driver-*.pkg.tar.zst'
-
-# ---- 2b. install hexagonrpc into the new system ----
-# hexagonrpcd is how the desktop reaches the ADSP (file service,
-# sensors).  It is a plain meson project; install it into the target
-# rootfs directly instead of packaging it, like the firmware blobs.
-bc runuser -u builder -- bash -c "
-  set -e
-  cd ~
-  curl -fsSLO '$HEXAGONRPC_URL'
-  tar xf $(basename "$HEXAGONRPC_URL")
-  cd $HEXAGONRPC_SRC
-  meson setup build --buildtype=release --prefix=/usr --libdir=lib
-  ninja -C build
-  DESTDIR=\$PWD/stage meson install -C build
-"
-sudo cp -a "$B/home/builder/$HEXAGONRPC_SRC/stage/." "$T/"
-# The sensor daemon talks to the ADSP through these two.
-c systemctl enable hexagonrpcd-adsp-rootpd hexagonrpcd-adsp-sensorspd
-
-# ---- 2c. install qmic, qrtr and sensh into the new system ----
-# sensh is the QMI client that reads the SNS on the ADSP; it needs the
-# qmic code generator and libqrtr at build time.  Neither is packaged
-# on Arch any more (the AUR entries are gone), so build upstream.
-bc runuser -u builder -- bash -c "
-  set -e
-  cd ~
-  git clone --depth 1 https://github.com/linux-msm/qmic qmic-src
-  make -C qmic-src
-  sudo make -C qmic-src install
-  sudo ldconfig
-  git clone --depth 1 https://github.com/linux-msm/qrtr qrtr-src
-  meson setup qrtr-src/build qrtr-src --buildtype=release --prefix=/usr --libdir=lib
-  ninja -C qrtr-src/build
-  sudo meson install -C qrtr-src/build
-  sudo ldconfig
-  git clone --depth 1 https://gitlab.com/flamingradian/sensh sensh-src
-  meson setup sensh-src/build sensh-src --buildtype=release --prefix=/usr
-  ninja -C sensh-src/build
-"
-sudo install -Dm755 "$B/home/builder/sensh-src/build/sensh" "$T/usr/local/bin/sensh"
-sudo install -Dm755 "$B/usr/bin/qrtr-lookup" "$T/usr/bin/qrtr-lookup"
-sudo cp -a "$B"/usr/lib/libqrtr.so* "$T/usr/lib/"
-sudo ldconfig -r "$T"
-# Fail here, before downloading the desktop, if the copied sensor stack is incomplete.
-c bash -ec '
-  for binary in /usr/local/bin/sensh /usr/bin/hexagonrpcd /usr/bin/qrtr-lookup; do
-    test -x "$binary"
-    deps=$(ldd "$binary")
-    printf "%s\\n%s\\n" "$binary" "$deps"
-    if grep -q "not found" <<< "$deps"; then exit 1; fi
-  done
-'
-# The daemons run as an unprivileged fastrpc user that owns the
-# fastrpc device nodes and the SNS registry.
-sudo install -Dm644 /dev/stdin "$T/usr/lib/sysusers.d/fastrpc.conf" >/dev/null <<'EOF'
-u fastrpc - "FastRPC" /var/lib/fastrpc
-d /var/lib/fastrpc 0755 fastrpc fastrpc
-EOF
-# The SNS config/registry now arrives with zhiyu-firmware; only the
-# writable registry directory has to be created for the fastrpc user.
-# The runner has no systemd-sysusers; the target does.
-c systemd-sysusers
-c install -d -o fastrpc -g fastrpc -m 755 /usr/share/qcom/sensors/registry
-
-sudo rm -f "$T"/var/tmp/*.pkg.tar.zst
-c test -x /usr/bin/qbootctl
-c test -f /usr/lib/dri/qcom_drv_video.so
 
 # ---- 3. application layer, inside the new system ----
 # vulkan-freedreno is Turnip and opencl-mesa is rusticl: without
@@ -351,8 +212,7 @@ SigLevel = Never
 Server = $PACKAGE_REPO_BASE
 EOF
 c pacman -Sy --noconfirm
-# The BSP packages are currently built on ALARM. Reject obvious libcamera
-# ABI mismatches before replacing the upstream library (not a full ABI proof).
+# Verify that the BSP replacement matches the Port camera ABI.
 camera_abi() {
   c env LC_ALL=C pacman -Si "$1" | awk '/^Version[[:space:]]*:/ {v=$3; sub(/^[0-9]+:/,"",v); if (match(v,/^[0-9]+\.[0-9]+/)) print substr(v,RSTART,RLENGTH); exit}'
 }
@@ -363,8 +223,12 @@ echo "libcamera ABI series: Port=$upstream_abi Zhiyu=$bsp_abi"
 # Complete a full upgrade together with the BSP installation.
 c pacman -Su --needed --noconfirm --ask=4 \
   linux-zhiyu-modules linux-zhiyu-headers linux-zhiyu-firmware \
-  libcamera-zhiyu zhiyu-sensord linux-zhiyu-images
-c systemctl enable zhiyu-sensord
+  libcamera-zhiyu zhiyu-sensord linux-zhiyu-images \
+  sensh hexagonrpcd qrtr qbootctl qcom-va-driver
+sudo bash scripts/install-fastrpc-units.sh "$T"
+c systemd-sysusers
+c install -d -o fastrpc -g fastrpc -m 755 /usr/share/qcom/sensors/registry
+c systemctl enable hexagonrpcd-adsp-rootpd hexagonrpcd-adsp-sensorspd zhiyu-sensord
 
 # /etc/resolv.conf ships as a symlink to systemd-resolved's stub
 # (resolved itself is part of the systemd package), but resolved
@@ -448,13 +312,13 @@ find "$T/usr/share/alsa/ucm2/conf.d/sm8750" -type f | wc -l
 c getent group wheel
 c systemctl get-default
 echo "--- packages that matter:"
-c pacman -Qq qbootctl qcom-va-driver
+c pacman -Q qbootctl qcom-va-driver sensh hexagonrpcd qrtr libcamera-zhiyu zhiyu-sensord
 # Check dynamic dependencies of the board-specific programs and camera libs.
 c bash -ec '
   shopt -s nullglob
   camera_libs=(/usr/lib/libcamera.so.*)
   ((${#camera_libs[@]})) || { echo "No libcamera shared library installed" >&2; exit 1; }
-  for f in /usr/bin/qbootctl /usr/bin/zhiyu-sensord /usr/local/bin/sensh /usr/lib/dri/qcom_drv_video.so /usr/lib/libcamera*.so* /usr/lib/spa-0.2/libcamera/*.so /usr/lib/gstreamer-1.0/libgstlibcamera.so; do
+  for f in /usr/bin/qbootctl /usr/bin/zhiyu-sensord /usr/bin/sensh /usr/lib/dri/qcom_drv_video.so /usr/lib/libcamera*.so* /usr/lib/spa-0.2/libcamera/*.so /usr/lib/gstreamer-1.0/libgstlibcamera.so; do
     # GStreamer plugin is optional when not installed by the chosen desktop.
     [[ "$f" != /usr/lib/gstreamer-1.0/libgstlibcamera.so || -f "$f" ]] || continue
     [[ -f "$f" ]] || { echo "Missing $f" >&2; exit 1; }

@@ -24,7 +24,7 @@ def main():
     args = parser.parse_args()
     username = os.environ.get("ROOTFS_USERNAME") or "username"
     hostname = os.environ.get("ROOTFS_HOSTNAME") or "nixos"
-    bsp_repository = os.environ.get("BSP_REPOSITORY") or "PickaxeHit/linux-zhiyu"
+    bsp_repository = os.environ.get("BSP_REPOSITORY") or "PickaxeHit/linux-zhiyu-test"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]*/[A-Za-z0-9_.-]+", bsp_repository) or bsp_repository.split("/", 1)[1] in (".", ".."):
         parser.error("invalid BSP repository (use owner/repo)")
     if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", username) or username == "root":
